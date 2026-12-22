@@ -1,0 +1,26 @@
+Year,Country,Bacteria,Antibiotic,Tested,Resistant
+2020,India,E. coli,Amoxicillin,200,120
+2021,India,E. coli,Amoxicillin,250,165
+2022,India,E. coli,Amoxicillin,300,210
+2023,India,E. coli,Amoxicillin,350,260
+2024,India,E. coli,Amoxicillin,400,320
+2020,India,S. aureus,Penicillin,180,110
+2021,India,S. aureus,Penicillin,220,145
+2022,India,S. aureus,Penicillin,260,180
+2023,India,S. aureus,Penicillin,300,225
+2024,India,S. aureus,Penicillin,340,270
+2020,USA,E. coli,Ciprofloxacin,220,65
+2021,USA,E. coli,Ciprofloxacin,250,80
+2022,USA,E. coli,Ciprofloxacin,280,95
+2023,USA,E. coli,Ciprofloxacin,320,115
+2024,USA,E. coli,Ciprofloxacin,360,140
+2020,UK,K. pneumoniae,Meropenem,150,20
+2021,UK,K. pneumoniae,Meropenem,180,28
+2022,UK,K. pneumoniae,Meropenem,210,38
+2023,UK,K. pneumoniae,Meropenem,240,50
+2024,UK,K. pneumoniae,Meropenem,280,65
+2020,China,P. aeruginosa,Ceftriaxone,200,85
+2021,China,P. aeruginosa,Ceftriaxone,240,110
+2022,China,P. aeruginosa,Ceftriaxone,280,140
+2023,China,P. aeruginosa,Ceftriaxone,320,175
+2024,China,P. aeruginosa,Ceftriaxone,380,220
