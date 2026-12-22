@@ -50,7 +50,7 @@ st.info(
 )
 
 # Load biological dataset
-DATA_PATH = Path(__file__).parent / "data" / "amr_data.csv"
+DATA_PATH = Path(__file__).parent / "amr_data.csv"
 
 # Sidebar
 st.sidebar.title("🔬 Research Controls")
