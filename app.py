@@ -54,7 +54,7 @@ st.info(
 
 # ---------------- FILE LOCATIONS ----------------
 
-DATA_DIR = Path(__file__).parent / "data"
+DATA_DIR = Path(__file__).parent 
 
 CSV_PATH = DATA_DIR / "AMR Data (pivoted).csv"
 EXCEL_PATH = DATA_DIR / "AMR Metadata.xlsx"
