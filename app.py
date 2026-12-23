@@ -3,14 +3,16 @@ import pandas as pd
 import plotly.express as px
 from pathlib import Path
 
-# Website configuration
+# ---------------- PAGE CONFIG ----------------
+
 st.set_page_config(
     page_title="BioTrack",
     page_icon="🧬",
     layout="wide"
 )
 
-# Website styling
+# ---------------- DESIGN ----------------
+
 st.markdown("""
 <style>
 .stApp {
@@ -24,10 +26,9 @@ h2, h3 {
 }
 [data-testid="stMetric"] {
     background-color: white;
-    padding: 20px;
-    border-radius: 15px;
+    padding: 18px;
+    border-radius: 14px;
     border: 1px solid #cce4e8;
-    box-shadow: 0px 3px 8px #00000010;
 }
 [data-testid="stSidebar"] {
     background-color: #e0f2f1;
@@ -35,261 +36,305 @@ h2, h3 {
 </style>
 """, unsafe_allow_html=True)
 
-# Website heading
+# ---------------- HEADER ----------------
+
 st.title("🧬 BioTrack")
-st.subheader("Antibiotic Resistance Dashboard")
+st.subheader("Antimicrobial Resistance Intelligence Dashboard")
 
 st.write(
-    "Explore and analyse antimicrobial resistance "
-    "patterns through interactive visualisations."
+    "Explore WHO antimicrobial resistance indicators, "
+    "national reporting patterns and implementation progress."
 )
 
 st.info(
-    "Educational research prototype. "
-    "The included dataset is synthetic, not real surveillance data."
+    "Research prototype using WHO AMR indicator data. "
+    "The indicators shown here describe national AMR "
+    "coordination and reporting, not bacterial resistance percentages."
 )
 
-# Load biological dataset
-DATA_PATH = Path(__file__).parent / "data" / "amr_data.csv"
+# ---------------- FILE LOCATIONS ----------------
 
-# Sidebar
-st.sidebar.title("🔬 Research Controls")
+DATA_DIR = Path(__file__).parent / "data"
 
-uploaded = st.sidebar.file_uploader(
-    "Upload your own CSV dataset",
-    type=["csv"]
-)
+CSV_PATH = DATA_DIR / "AMR Data (pivoted).csv"
+EXCEL_PATH = DATA_DIR / "AMR Metadata.xlsx"
+
+# ---------------- LOAD DATA ----------------
 
 try:
-    if uploaded is not None:
-        df = pd.read_csv(uploaded)
-    else:
-        df = pd.read_csv(DATA_PATH)
+    raw_df = pd.read_csv(CSV_PATH)
+    metadata = pd.read_excel(
+        EXCEL_PATH,
+        sheet_name="Classifications"
+    )
 
 except Exception as e:
-    st.error(f"Unable to load dataset: {e}")
+    st.error(f"Unable to load WHO files: {e}")
+    st.write("Check that both files are inside the data folder.")
     st.stop()
 
-# Validate dataset
+raw_df.columns = raw_df.columns.str.strip()
+metadata.columns = metadata.columns.str.strip()
+
+# ---------------- VALIDATE ----------------
+
 required = [
-    "Year", "Country", "Bacteria",
-    "Antibiotic", "Tested", "Resistant"
+    "Measure code",
+    "COUNTRY_REGION",
+    "YES_NO",
+    "EVIDENCE_LEVEL_AMR",
+    "PROPORTION_CATEGORICAL"
 ]
 
-if not set(required).issubset(df.columns):
-    st.error("Dataset is missing required columns.")
+if not set(required).issubset(raw_df.columns):
+    st.error("WHO dataset is missing required columns.")
+    st.write(raw_df.columns.tolist())
     st.stop()
 
-for col in ["Year", "Tested", "Resistant"]:
-    df[col] = pd.to_numeric(df[col], errors="coerce")
+metadata_required = [
+    "Measure code",
+    "Measure name",
+    "Category",
+    "Classification"
+]
 
-df = df.dropna(subset=required)
-
-df = df[
-    (df["Tested"] > 0) &
-    (df["Resistant"] >= 0) &
-    (df["Resistant"] <= df["Tested"])
-].copy()
-
-if df.empty:
-    st.warning("No valid records found.")
+if not set(metadata_required).issubset(metadata.columns):
+    st.error("Metadata sheet is missing required columns.")
+    st.write(metadata.columns.tolist())
     st.stop()
 
-# Calculate resistance percentage
-df["Resistance %"] = (
-    df["Resistant"] / df["Tested"] * 100
-).round(2)
+# ---------------- MERGE METADATA ----------------
 
-# Sidebar filters
-st.sidebar.header("Filter Dataset")
+df = raw_df.merge(
+    metadata,
+    on="Measure code",
+    how="left"
+)
+
+# ---------------- YEAR CONVERSION ----------------
+
+year_columns = [
+    col for col in df.columns
+    if str(col).isdigit() and len(str(col)) == 4
+]
+
+if not year_columns:
+    st.error("No year columns found in WHO dataset.")
+    st.stop()
+
+long_df = df.melt(
+    id_vars=[
+        col for col in df.columns
+        if col not in year_columns
+    ],
+    value_vars=year_columns,
+    var_name="Year",
+    value_name="Reported value"
+)
+
+long_df["Year"] = pd.to_numeric(
+    long_df["Year"],
+    errors="coerce"
+)
+
+long_df = long_df.dropna(subset=["Year"])
+long_df["Year"] = long_df["Year"].astype(int)
+
+# ---------------- SIDEBAR ----------------
+
+st.sidebar.title("🔬 Research Controls")
+st.sidebar.caption("WHO AMR Dataset")
 
 years = st.sidebar.multiselect(
     "Select Year",
-    sorted(df["Year"].unique()),
-    default=sorted(df["Year"].unique())
+    sorted(long_df["Year"].unique()),
+    default=sorted(long_df["Year"].unique())
 )
 
 countries = st.sidebar.multiselect(
-    "Select Country",
-    sorted(df["Country"].unique()),
-    default=sorted(df["Country"].unique())
+    "Select Country Code",
+    sorted(long_df["COUNTRY_REGION"].dropna().unique()),
+    default=sorted(long_df["COUNTRY_REGION"].dropna().unique())
 )
 
-bacteria = st.sidebar.multiselect(
-    "Select Bacteria",
-    sorted(df["Bacteria"].unique()),
-    default=sorted(df["Bacteria"].unique())
+categories = st.sidebar.multiselect(
+    "Select Category",
+    sorted(long_df["Category"].dropna().unique()),
+    default=sorted(long_df["Category"].dropna().unique())
 )
 
-antibiotics = st.sidebar.multiselect(
-    "Select Antibiotic",
-    sorted(df["Antibiotic"].unique()),
-    default=sorted(df["Antibiotic"].unique())
+measures = st.sidebar.multiselect(
+    "Select Measure",
+    sorted(long_df["Measure code"].dropna().unique()),
+    default=sorted(long_df["Measure code"].dropna().unique())
 )
 
-# Apply filters
-filtered = df[
-    df["Year"].isin(years) &
-    df["Country"].isin(countries) &
-    df["Bacteria"].isin(bacteria) &
-    df["Antibiotic"].isin(antibiotics)
-]
+# ---------------- FILTER DATA ----------------
+
+filtered = long_df[
+    long_df["Year"].isin(years)
+    & long_df["COUNTRY_REGION"].isin(countries)
+    & long_df["Category"].isin(categories)
+    & long_df["Measure code"].isin(measures)
+].copy()
+
+reported = filtered.dropna(
+    subset=["Reported value"]
+).copy()
 
 if filtered.empty:
-    st.warning("No data matches your filters.")
+    st.warning("No records match your selected filters.")
     st.stop()
 
-# Dashboard statistics
-total_tested = filtered["Tested"].sum()
-total_resistant = filtered["Resistant"].sum()
-
-resistance_rate = (
-    total_resistant / total_tested
-) * 100
+# ---------------- OVERVIEW ----------------
 
 st.header("📊 Research Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Total Tested", f"{total_tested:,}")
-col2.metric("Resistant", f"{total_resistant:,}")
-col3.metric("Resistance Rate", f"{resistance_rate:.1f}%")
-col4.metric("Countries", filtered["Country"].nunique())
-
-st.caption(
-    "Pooled resistance = resistant isolates / "
-    "tested isolates × 100. Comparability depends on data source."
+col1.metric(
+    "Total Records",
+    f"{len(filtered):,}"
 )
 
-# Dashboard tabs
+col2.metric(
+    "Reported Records",
+    f"{len(reported):,}"
+)
+
+col3.metric(
+    "Countries",
+    filtered["COUNTRY_REGION"].nunique()
+)
+
+col4.metric(
+    "AMR Indicators",
+    filtered["Measure code"].nunique()
+)
+
+st.caption(
+    "Reported records exclude missing values. "
+    "Reported values retain their original WHO coding."
+)
+
+# ---------------- TABS ----------------
+
 tab1, tab2, tab3, tab4 = st.tabs([
     "📈 Trends",
-    "🦠 Comparisons",
+    "🌍 Country Analysis",
     "📋 Dataset",
     "ℹ️ About"
 ])
 
-# Function for grouped analysis
-def calculate_rate(data, group):
-    result = data.groupby(
-        group, as_index=False
-    )[["Tested", "Resistant"]].sum()
+# ---------------- TRENDS ----------------
 
-    result["Resistance %"] = (
-        result["Resistant"] /
-        result["Tested"] * 100
-    ).round(2)
-
-    return result
-
-# Trend analysis
 with tab1:
-    st.header("Resistance Trend")
 
-    trend = calculate_rate(filtered, "Year")
+    st.header("WHO Reporting Trends")
 
-    fig = px.line(
-        trend,
-        x="Year",
-        y="Resistance %",
-        markers=True,
-        title="Antibiotic Resistance Over Time",
-        color_discrete_sequence=["#087f8c"]
-    )
+    if reported.empty:
+        st.warning("No reported values available for these filters.")
 
-    fig.update_yaxes(range=[0, 100])
+    else:
+        yearly = (
+            reported.groupby("Year")
+            .size()
+            .reset_index(name="Reported Records")
+        )
 
-    st.plotly_chart(
-        fig, use_container_width=True
-    )
+        fig = px.line(
+            yearly,
+            x="Year",
+            y="Reported Records",
+            markers=True,
+            title="Reported AMR Indicator Records Over Time",
+            color_discrete_sequence=["#087f8c"]
+        )
 
-    country_data = calculate_rate(
-        filtered, ["Year", "Country"]
-    )
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
 
-    fig2 = px.line(
-        country_data,
-        x="Year",
-        y="Resistance %",
-        color="Country",
-        markers=True,
-        title="Country-wise Resistance Trends"
-    )
+        category_data = (
+            reported.groupby("Category")
+            .size()
+            .reset_index(name="Reported Records")
+        )
 
-    fig2.update_yaxes(range=[0, 100])
+        fig2 = px.bar(
+            category_data,
+            x="Category",
+            y="Reported Records",
+            color="Category",
+            title="Reported Records by AMR Category"
+        )
 
-    st.plotly_chart(
-        fig2, use_container_width=True
-    )
+        st.plotly_chart(
+            fig2,
+            use_container_width=True
+        )
 
-# Comparison analysis
+# ---------------- COUNTRY ANALYSIS ----------------
+
 with tab2:
-    st.header("Bacteria and Antibiotic Analysis")
 
-    bacteria_data = calculate_rate(
-        filtered, "Bacteria"
-    )
+    st.header("Country-wise Analysis")
 
-    fig3 = px.bar(
-        bacteria_data,
-        x="Bacteria",
-        y="Resistance %",
-        color="Bacteria",
-        title="Resistance by Bacteria"
-    )
+    if reported.empty:
+        st.warning("No reported values available.")
 
-    fig3.update_yaxes(range=[0, 100])
+    else:
+        country_data = (
+            reported.groupby("COUNTRY_REGION")
+            .size()
+            .reset_index(name="Reported Records")
+            .sort_values(
+                "Reported Records",
+                ascending=False
+            )
+        )
 
-    st.plotly_chart(
-        fig3, use_container_width=True
-    )
+        fig3 = px.bar(
+            country_data,
+            x="COUNTRY_REGION",
+            y="Reported Records",
+            title="Reported AMR Indicators by Country",
+            color="Reported Records",
+            color_continuous_scale="Teal"
+        )
 
-    antibiotic_data = calculate_rate(
-        filtered, "Antibiotic"
-    )
+        st.plotly_chart(
+            fig3,
+            use_container_width=True
+        )
 
-    fig4 = px.bar(
-        antibiotic_data,
-        x="Antibiotic",
-        y="Resistance %",
-        color="Antibiotic",
-        title="Resistance by Antibiotic"
-    )
+        st.subheader("Indicator Details")
 
-    fig4.update_yaxes(range=[0, 100])
+        st.dataframe(
+            reported[
+                [
+                    "COUNTRY_REGION",
+                    "Measure code",
+                    "Measure name",
+                    "Reported value",
+                    "Year"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
 
-    st.plotly_chart(
-        fig4, use_container_width=True
-    )
+# ---------------- DATASET ----------------
 
-    # Heatmap
-    heatmap_data = calculate_rate(
-        filtered, ["Bacteria", "Antibiotic"]
-    )
-
-    matrix = heatmap_data.pivot(
-        index="Bacteria",
-        columns="Antibiotic",
-        values="Resistance %"
-    )
-
-    fig5 = px.imshow(
-        matrix,
-        text_auto=True,
-        aspect="auto",
-        color_continuous_scale="YlOrRd",
-        zmin=0,
-        zmax=100,
-        title="Resistance Heatmap"
-    )
-
-    st.plotly_chart(
-        fig5, use_container_width=True
-    )
-
-# Dataset section
 with tab3:
-    st.header("Research Dataset")
+
+    st.header("WHO Research Dataset")
+
+    st.write(
+        "Explore the original WHO fields alongside "
+        "their corresponding indicator descriptions."
+    )
 
     st.dataframe(
         filtered,
@@ -297,30 +342,37 @@ with tab3:
         hide_index=True
     )
 
-    csv = filtered.to_csv(index=False).encode("utf-8")
+    csv = filtered.to_csv(
+        index=False
+    ).encode("utf-8")
 
     st.download_button(
-        label="⬇ Download Filtered Dataset",
+        "⬇ Download Filtered Dataset",
         data=csv,
-        file_name="biotrack_results.csv",
+        file_name="biotrack_who_data.csv",
         mime="text/csv"
     )
 
-# About section
+# ---------------- ABOUT ----------------
+
 with tab4:
+
     st.header("About BioTrack")
 
     st.write("""
-    BioTrack is a student bioinformatics project
-    designed to explore antimicrobial resistance
-    through statistical analysis and visualisation.
+    BioTrack is a student-led biotechnology and
+    bioinformatics research project.
+
+    It uses WHO antimicrobial resistance indicator
+    data to explore national AMR coordination,
+    policy development, reporting and implementation.
     """)
 
-    st.subheader("Scientific Principle")
+    st.subheader("Data Source")
 
-    st.latex(
-        r"Resistance\% = "
-        r"\frac{Resistant}{Tested}\times100"
+    st.write(
+        "WHO antimicrobial resistance indicator dataset "
+        "and accompanying classification metadata."
     )
 
     st.subheader("Technologies Used")
@@ -330,16 +382,20 @@ with tab4:
     - Streamlit
     - Pandas
     - Plotly
-    - CSV datasets
+    - WHO AMR data
+    - Excel metadata
     """)
 
     st.warning(
-        "For educational research only. "
-        "Not intended for diagnosis or treatment."
+        "This dashboard is an educational research tool. "
+        "Reported indicator values should not be interpreted "
+        "as clinical resistance percentages."
     )
+
+# ---------------- FOOTER ----------------
 
 st.divider()
 
 st.caption(
-    "BioTrack | Medical Biotechnology Research Project"
+    "BioTrack | Biotechnology Research & Data Intelligence"
 )
