@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 import random
 
 DATA_PATH = (
-    Path(__file__).parent / "data" /
+    Path(__file__).parent / "data" /"data"/
     "AMR Data (pivoted).csv"
 )
 
