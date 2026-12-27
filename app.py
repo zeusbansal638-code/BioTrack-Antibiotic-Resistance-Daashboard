@@ -54,7 +54,7 @@ st.info(
 
 # ---------------- FILE LOCATIONS ----------------
 
-DATA_DIR = Path(__file__).parent 
+DATA_DIR = Path(__file__).parent / "data"
 
 CSV_PATH = DATA_DIR / "AMR Data (pivoted).csv"
 EXCEL_PATH = DATA_DIR / "AMR Metadata.xlsx"
@@ -219,11 +219,12 @@ st.caption(
 
 # ---------------- TABS ----------------
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "📈 Trends",
     "🌍 Country Analysis",
     "📋 Dataset",
-    "ℹ️ About"
+    "ℹ️ About",
+    "🧬 Resistance Analytics"
 ])
 
 # ---------------- TRENDS ----------------
@@ -357,40 +358,34 @@ with tab3:
 
 with tab4:
 
-    st.header("About BioTrack")
+   st.subheader("Research Disclaimer")
 
-    st.write("""
-    BioTrack is a student-led biotechnology and
-    bioinformatics research project.
+st.warning("""
+BioTrack is an educational biotechnology and
+bioinformatics research prototype.
 
-    It uses WHO antimicrobial resistance indicator
-    data to explore national AMR coordination,
-    policy development, reporting and implementation.
-    """)
+This platform analyses WHO antimicrobial resistance
+indicator data relating to national AMR coordination,
+reporting and implementation.
 
-    st.subheader("Data Source")
+The dashboard does not independently measure bacterial
+resistance or provide patient-specific predictions.
 
-    st.write(
-        "WHO antimicrobial resistance indicator dataset "
-        "and accompanying classification metadata."
-    )
+Model outputs are experimental estimates and have not
+been clinically validated.
 
-    st.subheader("Technologies Used")
+This platform must not be used for diagnosis,
+treatment decisions, prescribing antibiotics or
+clinical decision-making.
 
-    st.write("""
-    - Python
-    - Streamlit
-    - Pandas
-    - Plotly
-    - WHO AMR data
-    - Excel metadata
-    """)
+All data interpretations should be independently
+verified against the original WHO source.
+""")
 
-    st.warning(
-        "This dashboard is an educational research tool. "
-        "Reported indicator values should not be interpreted "
-        "as clinical resistance percentages."
-    )
+st.caption(
+    "BioTrack is an independent student-led project "
+    "and is not an official WHO platform."
+)
 
 # ---------------- FOOTER ----------------
 
@@ -399,3 +394,94 @@ st.divider()
 st.caption(
     "BioTrack | Biotechnology Research & Data Intelligence"
 )
+# -------- RESISTANCE ANALYTICS --------
+
+from ai_prediction import train_model
+from ml_model import load_records, evaluate_model
+
+with tab5:
+
+    st.header("🧬 Resistance Category Analytics")
+
+    # -------- CATEGORY ANALYSIS --------
+
+    try:
+        results = train_model()
+
+        st.metric(
+            "Grouped Records",
+            len(results)
+        )
+
+        selected_country = st.selectbox(
+            "Select Country",
+            sorted(results["COUNTRY_REGION"].unique()),
+            key="resistance_country"
+        )
+
+        country_data = results[
+            results["COUNTRY_REGION"] == selected_country
+        ]
+
+        st.subheader("Resistance Category Distribution")
+
+        chart = country_data.groupby(
+            "PROPORTION_CATEGORICAL"
+        )["Count"].sum()
+
+        st.bar_chart(chart)
+
+        st.dataframe(
+            country_data,
+            width="stretch",
+            hide_index=True
+        )
+
+    except Exception as e:
+        st.error(f"Category analysis error: {e}")
+
+    # -------- MODEL EVALUATION --------
+
+    st.divider()
+    st.subheader("🤖 BioTrack Prediction Model Evaluation")
+
+    st.info(
+        "Experimental baseline model using WHO 2016 "
+        "indicator records. Results are for educational "
+        "research and are not clinical predictions."
+    )
+
+    if st.button("Run Model Evaluation"):
+
+        try:
+            records = load_records()
+
+            train, accuracy = evaluate_model(records)
+
+            st.success("Model evaluation completed.")
+
+            st.metric(
+                "Evaluation Accuracy",
+                f"{accuracy:.2f}%"
+            )
+
+            st.write(
+                "The model uses a majority-category baseline "
+                "and a country-level holdout evaluation."
+            )
+
+        except Exception as e:
+            st.error(f"Model evaluation error: {e}")
+
+    # -------- LIMITATIONS --------
+
+    st.divider()
+    st.subheader("Research Limitations")
+
+    st.write("""
+    - The current prediction method uses majority-category estimation.
+    - Evaluation is based on a limited 2016 dataset.
+    - Some resistance categories may not be predicted correctly.
+    - Predictions are experimental and require further validation.
+    - This tool must not be used for clinical or treatment decisions.
+    """)
